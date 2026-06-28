@@ -1,0 +1,74 @@
+version: "3.9"
+
+# Three services talk to each other through the "notes-network" bridge.
+# Postgres starts first, then the backend waits until it's healthy,
+# and the frontend just talks to the backend through the exposed port.
+
+services:
+
+  # ─── Database ────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: notes-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: notesdb
+      POSTGRES_USER: notesuser
+      POSTGRES_PASSWORD: notespass
+    ports:
+      - "5432:5432"         # expose so DBeaver can connect locally too
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notesuser -d notesdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - notes-network
+
+  # ─── Backend (Spring Boot) ────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: notes-backend
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notesdb
+      SPRING_DATASOURCE_USERNAME: notesuser
+      SPRING_DATASOURCE_PASSWORD: notespass
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update   # auto-creates / migrates tables
+      FRONTEND_URL: http://localhost:5173      # used by CorsConfig to allow requests
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy            # waits for DB to be ready before starting
+    networks:
+      - notes-network
+
+  # ─── Frontend (React + Vite) ──────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: notes-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8080/api  # Vite exposes this to the React app
+    ports:
+      - "5173:80"           # Nginx serves the built React app on port 80 inside
+    depends_on:
+      - backend
+    networks:
+      - notes-network
+
+# ─── Shared network ───────────────────────────────────────────────────────────
+networks:
+  notes-network:
+    driver: bridge
+
+# ─── Named volume so DB data survives container restarts ──────────────────────
+volumes:
+  postgres_data:

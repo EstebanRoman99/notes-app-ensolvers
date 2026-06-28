@@ -1,0 +1,19 @@
+# ─── Backend ──────────────────────────────────────────────────────────────────
+backend/target/
+backend/.mvn/
+backend/*.iml
+backend/.idea/
+
+# ─── Frontend ─────────────────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+
+# ─── OS / IDE ─────────────────────────────────────────────────────────────────
+.DS_Store
+*.swp
+.vscode/settings.json
+
+# ─── Docker ───────────────────────────────────────────────────────────────────
+# Keep docker-compose.yml but ignore any override files with local secrets
+docker-compose.override.yml
